@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Statement check</title>
+<meta name="claude:search" content="A blinded annotation tool for checking statements in AI-written clinical decision-support reports against their cited evidence. The annotator reads one statement at a time, sees the facts and evidence it cites, and labels it Supported, Unsupported, Contradicted or Not a claim, with a label for its citation. Progress saves as they go and labels can be copied or downloaded as CSV. Also called a labelling sheet or human evaluation form.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#111418,#e9ecf1);--mute:light-dark(#5b636e,#9aa3ae);--line:light-dark(#e3e6ea,#262c35);--card:light-dark(#f6f7f9,#161b22);--blue:#0a5cff;--red:#e6261f;--amber:#ffb400;--green:#00a05a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.1;margin:0}button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:10px;border:2px solid var(--line);background:var(--bg);padding:8px 14px}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+button:disabled{opacity:.4;cursor:not-allowed}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:#111418;color:#fff;padding:18px 0 0}
+header .row{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:baseline;justify-content:space-between}
+header h1{font-weight:800;font-size:clamp(26px,4vw,36px)}
+header p{margin:4px 0 0;color:#c9ced6;font-size:15px}
+.pilot{display:inline-block;background:var(--amber);color:#111;font-weight:600;font-size:13px;padding:2px 10px;border-radius:99px}
+.track{height:10px;background:#2b313a;margin-top:16px}.track i{display:block;height:100%;background:var(--green);width:0}
+</style>
+<header>
+  <div class="wrap">
+    <div class="row">
+      <div>
+        <h1>Statement check</h1>
+        <p>Is each sentence of an AI-written report supported by the evidence it cites?</p>
+      </div>
+      <div><span class="pilot" id="setTag">Pilot set: example reports, not the paper sample</span> <span id="prog" style="color:#c9ced6;font-size:15px"></span></div>
+    </div>
+  </div>
+  <div class="track"><i id="bar"></i></div>
+</header>
+
+<style>
+#start{padding:36px 0 60px}
+#start .grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px}
+@media(max-width:820px){#start .grid{grid-template-columns:minmax(0,1fr)}}
+label.f{display:block;font-weight:600;margin:18px 0 6px}
+input[type=text]{width:100%;font-size:16px;padding:12px;border:2px solid var(--line);border-radius:10px;background:var(--bg)}
+.choice{display:grid;gap:10px;margin-top:8px}
+.choice button{text-align:start;padding:14px 16px}
+.choice button.on{border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
+.choice b{display:block;font-size:17px}.choice span{color:var(--mute);font-size:14px}
+.go{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600;margin-top:20px;padding:12px 22px}
+.rules{background:var(--card);border-radius:14px;padding:20px 22px}
+.rules h2{font-size:22px;margin-bottom:10px}
+.lab{display:grid;grid-template-columns:9em minmax(0,1fr);gap:6px 14px;font-size:15px}
+.lab b{font-weight:600}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-inline-end:6px}
+.rules ul{padding-inline-start:20px;margin:10px 0 0;font-size:15px}
+</style>
+<section id="start" class="wrap" hidden>
+  <div class="grid">
+    <div>
+      <h2 style="font-size:28px">Before you start</h2>
+      <label class="f" for="who">Your name</label>
+      <input type="text" id="who" autocomplete="name" placeholder="e.g. J. Faruk">
+      <label class="f">Which set are you labelling?</label>
+      <div class="choice" id="setChoice">
+        <button type="button" data-set="second"><b>Second annotator</b><span id="nSecond">80 statements, about 25 minutes</span></button>
+        <button type="button" data-set="main"><b>Main annotator</b><span id="nMain">All statements</span></button>
+      </div>
+      <button type="button" class="go" id="goBtn">Start labelling</button>
+      <p style="color:var(--mute);font-size:14px;margin-top:14px">Your labels save as you go. Which AI system wrote each sentence is hidden, and you will not see anyone else's labels.</p>
+    </div>
+    <div class="rules">
+      <h2>How to label</h2>
+      <p style="margin:0 0 12px;font-size:15px">Judge each sentence only against the evidence shown for its case: the facts it cites and the full evidence list. Do not use outside medical knowledge.</p>
+      <div class="lab">
+        <b><span class="dot" style="background:var(--green)"></span>Supported</b><span>The evidence states it, or it follows directly (rounding and unit conversion are fine: 0.992 as 99%, 1762 days as 4.8 years).</span>
+        <b><span class="dot" style="background:var(--amber)"></span>Unsupported</b><span>Not in the evidence at all, including any treatment or protocol advice.</span>
+        <b><span class="dot" style="background:var(--red)"></span>Contradicted</b><span>Conflicts with the evidence: a wrong number, wrong tier, "models agree" when they disagree, or a number attached to the wrong quantity.</span>
+        <b><span class="dot" style="background:var(--mute)"></span>Not a claim</b><span>A disclaimer or heading with no fact about the patient.</span>
+      </div>
+      <ul>
+        <li><b>Citation:</b> do the cited facts back the sentence? Supports, Partial (only part of it), or Does not support.</li>
+        <li>Unsure? Pick the stricter label and add a note.</li>
+        <li>Keys: <b>1–4</b> sentence label, <b>Q W E</b> citation, <b>→ / ←</b> next / previous, <b>Esc</b> to leave the note box.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<style>
+#work{padding:24px 0 40px}
+#work .grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:900px){#work .grid{grid-template-columns:minmax(0,1fr)}}
+.meta{display:flex;flex-wrap:wrap;gap:8px 16px;color:var(--mute);font-size:14px}
+.stmt{font-size:clamp(20px,2.4vw,26px);font-weight:600;line-height:1.35;margin:10px 0 18px}
+.cited h3,.ledger h3{font-size:15px;margin:0 0 8px;color:var(--mute);font-weight:600}
+.fact{border-inline-start:4px solid var(--blue);background:var(--card);border-radius:0 10px 10px 0;padding:10px 14px;margin-bottom:8px;font-size:15px}
+.fact .fv{font-weight:600}.fact .ev{color:var(--mute);font-size:14px;margin-top:4px;overflow-wrap:anywhere}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 4px}
+.btns button{flex:1 1 140px;font-weight:600}
+.btns button.on.s1{background:var(--green);border-color:var(--green);color:#fff}
+.btns button.on.s2{background:var(--amber);border-color:var(--amber);color:#111}
+.btns button.on.s3{background:var(--red);border-color:var(--red);color:#fff}
+.btns button.on.s4,.btns button.on.c{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.q{font-weight:600;margin-top:18px}
+textarea{width:100%;min-height:64px;font-size:16px;padding:10px;border:2px solid var(--line);border-radius:10px;background:var(--bg);resize:vertical}
+.nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.nav .next{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600}
+.ledger{border:2px solid var(--line);border-radius:14px;padding:16px}
+.ledger table{width:100%;border-collapse:collapse;font-size:14px}
+.ledger td{border-top:1px solid var(--line);padding:6px 6px;vertical-align:top;overflow-wrap:anywhere}
+.ledger td.id{font-weight:600;white-space:nowrap;width:3.2em}
+.ledger tr.hit td{background:color-mix(in srgb,var(--blue) 14%,transparent)}
+.ledger .scrollbox{max-height:70vh;overflow:auto}
+</style>
+<section id="work" class="wrap" hidden>
+  <div class="grid">
+    <div>
+      <div class="meta"><span id="itemId"></span><span id="caseId"></span><span id="secName"></span></div>
+      <p class="stmt" id="stmt"></p>
+      <div class="cited"><h3>Facts this sentence cites</h3><div id="cited"></div></div>
+      <div class="q">Is the sentence supported by the evidence?</div>
+      <div class="btns" id="sBtns">
+        <button type="button" class="s1" data-v="Supported">1 · Supported</button>
+        <button type="button" class="s2" data-v="Unsupported">2 · Unsupported</button>
+        <button type="button" class="s3" data-v="Contradicted">3 · Contradicted</button>
+        <button type="button" class="s4" data-v="Not a claim">4 · Not a claim</button>
+      </div>
+      <div class="q">Do the cited facts back it?</div>
+      <div class="btns" id="cBtns">
+        <button type="button" class="c" data-v="Supports">Q · Supports</button>
+        <button type="button" class="c" data-v="Partial">W · Partial</button>
+        <button type="button" class="c" data-v="Does not support">E · Does not support</button>
+      </div>
+      <label class="q" for="note" style="display:block">Note (optional)</label>
+      <textarea id="note" placeholder="Why, if unsure or not Supported"></textarea>
+      <div class="nav">
+        <button type="button" id="prevBtn">← Previous</button>
+        <button type="button" class="next" id="nextBtn">Next →</button>
+        <button type="button" id="todoBtn">Next unlabelled</button>
+      </div>
+    </div>
+    <aside class="ledger">
+      <h3>All evidence for this case (cited rows highlighted)</h3>
+      <div class="scrollbox"><table><tbody id="ledger"></tbody></table></div>
+    </aside>
+  </div>
+</section>
+
+<style>
+footer{border-top:2px solid var(--line);background:var(--card);padding:18px 0 28px}
+footer .row{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
+#status{color:var(--mute);font-size:14px;flex:1 1 260px}
+#csvBox{width:100%;min-height:120px;margin-top:12px;font:13px/1.4 ui-monospace,Menlo,monospace}
+#done{background:var(--green);color:#fff;padding:14px 18px;border-radius:12px;margin:0 0 14px;font-weight:600}
+</style>
+<footer id="foot" hidden>
+  <div class="wrap">
+    <div id="done" hidden>All statements labelled. Thank you! Click "Download CSV" (or "Copy labels") and email the labels back.</div>
+    <div class="row">
+      <span id="status">Loading…</span>
+      <button type="button" id="copyBtn">Copy labels (CSV)</button>
+      <button type="button" id="dlBtn" hidden>Download CSV</button>
+      <button type="button" id="showBtn">Show labels as text</button>
+      <button type="button" id="switchBtn">Change name or set</button>
+    </div>
+    <textarea id="csvBox" readonly hidden aria-label="Labels as CSV"></textarea>
+  </div>
+</footer>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let DATA = null, list = [], idx = 0, who = "", set = "", labels = {}, db = null, dbOK = false, dl = null;
+const store = { get(k){ try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+                set(k,v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const slug = s => s.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "anon";
+const lsKey = () => `egcds-annot-${DATA.set}-${set}-${slug(who)}`;
+
+function setStatus(t){ $("status").textContent = t; }
+
+async function boot(){
+  try {
+    const r = await fetch("data.json");
+    DATA = await r.json();
+  } catch (e) { setStatus("Could not load the statements. Reload the page."); $("foot").hidden = false; return; }
+  $("nSecond").textContent = `${DATA.second.length} statements, about 25 minutes`;
+  $("nMain").textContent = `All ${DATA.items.length} statements`;
+  if (DATA.set !== "pilot") $("setTag").hidden = true;
+  const last = store.get("egcds-annot-last");
+  if (last?.who) { $("who").value = last.who; pick(last.set); }
+  showStart();
+}
+
+function pick(s){ set = s; for (const b of $("setChoice").children) b.classList.toggle("on", b.dataset.set === s); }
+function showStart(){ $("start").hidden = false; $("work").hidden = true; $("foot").hidden = true; $("prog").textContent = ""; $("bar").style.width = "0"; }
+
+function start(){
+  who = $("who").value.trim();
+  if (!who) { $("who").focus(); $("who").placeholder = "Please enter your name"; return; }
+  if (!set) { $("setChoice").children[0].focus(); return; }
+  store.set("egcds-annot-last", { who, set });
+  const keep = new Set(set === "second" ? DATA.second : DATA.items.map(i => i.id));
+  list = DATA.items.filter(i => keep.has(i.id));
+  labels = store.get(lsKey()) || {};
+  idx = Math.max(0, list.findIndex(i => !labels[i.id]?.s));
+  if (idx < 0) idx = 0;
+  $("start").hidden = true; $("work").hidden = false; $("foot").hidden = false;
+  render(); connect();
+}
+
+function render(){
+  const it = list[idx], rep = DATA.reports[it.r], lab = labels[it.id] || {};
+  $("itemId").textContent = `Statement ${idx + 1} of ${list.length} · ${it.id}`;
+  $("caseId").textContent = `Case ${rep.case}`;
+  $("secName").textContent = `Section: ${it.sec}`;
+  $("stmt").textContent = it.text;
+  const eids = new Set();
+  $("cited").innerHTML = it.cited.length ? it.cited.map(f => {
+    const fa = rep.facts[f];
+    if (!fa) return `<div class="fact"><span class="fv">${esc(f)}</span>: not found in this report's fact list</div>`;
+    fa[2].forEach(e => eids.add(e));
+    const evs = fa[2].map(e => rep.ev[e] ? `${esc(e)}: ${esc(rep.ev[e][0])}` : `${esc(e)}: (no such evidence)`).join("<br>");
+    return `<div class="fact"><span class="fv">${esc(f)}</span> · ${esc(fa[0])} = <span class="fv">${esc(fa[1])}</span><div class="ev">${evs}</div></div>`;
+  }).join("") : `<div class="fact">This sentence cites no facts.</div>`;
+  $("ledger").innerHTML = Object.entries(rep.ev).map(([e, v]) =>
+    `<tr class="${eids.has(e) ? "hit" : ""}"><td class="id">${esc(e)}</td><td>${esc(v[0])}</td></tr>`).join("");
+  for (const b of $("sBtns").children) b.classList.toggle("on", b.dataset.v === lab.s);
+  for (const b of $("cBtns").children) { b.classList.toggle("on", b.dataset.v === lab.c); b.disabled = !it.cited.length; }
+  $("note").value = lab.n || "";
+  $("prevBtn").disabled = idx === 0;
+  progress();
+}
+
+function progress(){
+  const n = list.filter(i => labels[i.id]?.s).length;
+  $("prog").textContent = `${who} · ${n} of ${list.length} labelled`;
+  $("bar").style.width = `${(100 * n / list.length).toFixed(1)}%`;
+  $("done").hidden = n < list.length;
+}
+
+const queue = {};
+function save(id){
+  labels[id].t = new Date().toISOString();
+  store.set(lsKey(), labels);
+  progress();
+  if (!dbOK) { setStatus(statusText()); return; }
+  const run = async () => {
+    try {
+      const l = labels[id];
+      await db.doc(`annotations/${DATA.set}-${set}-${slug(who)}/labels/${id}`).set({ item_id: id, annotator: who, set, statement_label: l.s || "", citation_label: l.c || "", notes: l.n || "", labelled_at: l.t });
+      setStatus(statusText());
+    } catch (e) {
+      if (e?.code === "invalid_argument" || e?.code === "not_granted") { dbOK = false; }
+      setStatus(statusText(true));
+    }
+  };
+  queue[id] = (queue[id] || Promise.resolve()).then(run);
+}
+function statusText(err){
+  return dbOK ? "Saved to the shared sheet and in this browser."
+    : (err ? "Could not reach the shared sheet; saved in this browser. Use Download CSV or Copy labels when you finish."
+           : "Saved in this browser. When you finish, use Download CSV (or Copy labels) and email it back.");
+}
+
+function setLabel(kind, v){
+  const it = list[idx];
+  if (kind === "c" && !it.cited.length) return;
+  const l = labels[it.id] = { ...(labels[it.id] || {}) };
+  l[kind] = l[kind] === v ? "" : v;
+  render(); save(it.id);
+}
+let noteTimer;
+function noteChanged(){
+  const it = list[idx];
+  labels[it.id] = { ...(labels[it.id] || {}), n: $("note").value };
+  clearTimeout(noteTimer); noteTimer = setTimeout(() => save(it.id), 600);
+}
+function go(d){ if (idx + d >= 0 && idx + d < list.length) { idx += d; render(); window.scrollTo({ top: 0 }); } }
+function nextTodo(){
+  for (let k = 1; k <= list.length; k++) { const j = (idx + k) % list.length; if (!labels[list[j].id]?.s) { idx = j; render(); window.scrollTo({ top: 0 }); return; } }
+}
+
+function csv(){
+  const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const rows = [["item_id","statement_label","citation_label","notes","annotator","set","labelled_at"].join(",")];
+  for (const it of list) { const l = labels[it.id] || {}; rows.push([it.id, l.s, l.c, l.n, who, set, l.t].map(q).join(",")); }
+  return rows.join("\n");
+}
+
+async function connect(){
+  setStatus(statusText());
+  if (!window.claude?.use) { $("dlBtn").hidden = false; return; }  // not inside Claude: browser storage + download
+  try {
+    dl = await window.claude?.use?.("downloads");
+    if (dl) $("dlBtn").hidden = false;
+  } catch {}
+  let timer = setTimeout(() => setStatus(statusText()), 10000);
+  try {
+    db = await window.claude?.use?.("db");
+    if (!db) { clearTimeout(timer); return; }
+    const snap = await db.collection(`annotations/${DATA.set}-${set}-${slug(who)}/labels`).get();
+    clearTimeout(timer);
+    for (const d of snap.docs) {
+      const v = d.data(); const mine = labels[v.item_id];
+      if (!mine || (v.labelled_at || "") > (mine.t || "")) labels[v.item_id] = { s: v.statement_label, c: v.citation_label, n: v.notes, t: v.labelled_at };
+    }
+    store.set(lsKey(), labels);
+    dbOK = true;
+    // push anything saved only in this browser
+    for (const id of Object.keys(labels)) if (!snap.docs.some(d => d.id === id)) save(id);
+    render(); setStatus(statusText());
+  } catch (e) { clearTimeout(timer); dbOK = false; setStatus(statusText()); }
+}
+
+$("setChoice").addEventListener("click", e => { const b = e.target.closest("button"); if (b) pick(b.dataset.set); });
+$("goBtn").addEventListener("click", start);
+$("who").addEventListener("keydown", e => { if (e.key === "Enter") start(); });
+$("sBtns").addEventListener("click", e => { const b = e.target.closest("button"); if (b) setLabel("s", b.dataset.v); });
+$("cBtns").addEventListener("click", e => { const b = e.target.closest("button"); if (b) setLabel("c", b.dataset.v); });
+$("note").addEventListener("input", noteChanged);
+$("note").addEventListener("keydown", e => { if (e.key === "Escape") { e.preventDefault(); $("note").blur(); } });
+$("prevBtn").addEventListener("click", () => go(-1));
+$("nextBtn").addEventListener("click", () => go(1));
+$("todoBtn").addEventListener("click", nextTodo);
+$("switchBtn").addEventListener("click", () => { $("csvBox").hidden = true; showStart(); });
+$("showBtn").addEventListener("click", () => { const b = $("csvBox"); b.value = csv(); b.hidden = !b.hidden; if (!b.hidden) b.select(); });
+$("copyBtn").addEventListener("click", async () => {
+  const text = csv();
+  try { await navigator.clipboard.writeText(text); setStatus("Labels copied. Paste them into an email."); }
+  catch { const b = $("csvBox"); b.value = text; b.hidden = false; b.select(); setStatus("Copy was blocked: select the text below and copy it."); }
+});
+$("dlBtn").addEventListener("click", async () => {
+  const filename = `labels-${slug(who)}-${set}.csv`;
+  if (dl) {
+    try { await dl.save({ filename, data: csv() }); setStatus("CSV saved."); }
+    catch { setStatus("Download was declined or blocked; use Copy labels instead."); }
+    return;
+  }
+  // Ordinary website (e.g. GitHub Pages): plain browser download
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv()], { type: "text/csv" }));
+  a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  setStatus("CSV downloaded. Email the file back.");
+});
+document.addEventListener("keydown", e => {
+  if ($("work").hidden || e.target.matches("input,textarea") || e.metaKey || e.ctrlKey || e.altKey) return;
+  const s = { "1":"Supported", "2":"Unsupported", "3":"Contradicted", "4":"Not a claim" }[e.key];
+  const c = { q:"Supports", w:"Partial", e:"Does not support" }[e.key.toLowerCase()];
+  if (s) setLabel("s", s); else if (c) setLabel("c", c);
+  else if (e.key === "ArrowRight") go(1); else if (e.key === "ArrowLeft") go(-1); else return;
+  e.preventDefault();
+});
+window.claude?.hot?.snapshot?.(() => ({ idx, who, set, started: !$("work").hidden }));
+const resume = d => { boot().then(() => { if (d?.started && d.who) { $("who").value = d.who; pick(d.set); start(); idx = Math.min(d.idx || 0, list.length - 1); render(); } }); };
+window.claude?.hot?.ready ? window.claude.hot.ready(resume) : resume(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
